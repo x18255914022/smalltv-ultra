@@ -1,0 +1,93 @@
+name: Release firmware
+
+# Builds the base firmware on a version tag and attaches the flashable image to a
+# GitHub release. The image must stay under the stock OTA ceiling or the device
+# cannot accept it, so an oversized build fails instead of being released.
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: firmware
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install PlatformIO
+        run: pip install platformio==6.2.0
+
+      # The tag becomes the version the device reports on /v.json, so a user can see what
+      # is actually running before flashing the next image. Injected by rewriting the two
+      # places that carry the default rather than fighting shell quoting through --project-opt.
+      - name: Build
+        run: |
+          set -euo pipefail
+          sed -i "s|Base-dev|${VERSION}|g" platformio.ini lib/base/src/base_config.h
+          echo "version string in build:"; grep -rn "$VERSION" platformio.ini lib/base/src/base_config.h
+          pio run -e ultra
+        env:
+          VERSION: ${{ github.event_name == 'workflow_dispatch' && 'Base-dev' || github.ref_name }}
+
+      - name: Enforce stock OTA size limit
+        run: |
+          set -euo pipefail
+          LIMIT=1011696
+          BIN=.pio/build/ultra/firmware.bin
+          SIZE=$(stat -c%s "$BIN")
+          MAGIC=$(od -An -tu1 -N1 "$BIN" | tr -d ' ')
+          echo "size=$SIZE magic=$MAGIC limit=$LIMIT"
+          if [ "$SIZE" -gt "$LIMIT" ]; then
+            echo "::error::firmware.bin is $SIZE bytes, over the $LIMIT byte stock OTA ceiling"
+            exit 1
+          fi
+          if [ "$MAGIC" != "233" ]; then
+            echo "::error::bad magic byte $MAGIC (expected 233 / 0xE9), not an ESP8266 app image"
+            exit 1
+          fi
+
+      - name: Package
+        id: pkg
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME:-dev-$(git rev-parse --short HEAD)}"
+          NAME="FW-Smalltv-Ultra-${VERSION}"
+          rm -rf dist && mkdir -p dist
+          cp .pio/build/ultra/firmware.bin "dist/${NAME}.bin"
+          ( cd dist && md5sum "${NAME}.bin" > md5sum.txt )
+          SIZE=$(stat -c%s "dist/${NAME}.bin")
+          {
+            echo "## Flashing"
+            echo
+            echo "1. Unzip, then upload the \`.bin\` in **Firmware Upgrade** of the web console (\`/update\`)."
+            echo "2. If the upload reports a Magic Byte error, check \`md5sum firmware.bin\` against \`md5sum.txt\` —"
+            echo "   antivirus software is known to corrupt these files."
+            echo "3. Model must be GeekMagic SmallTV-Ultra (ESP8266); images for other models will not work."
+            echo
+            echo "Image size ${SIZE} bytes, stock OTA ceiling 1011696."
+          } > "${NAME}.md"
+          zip -j "${NAME}.zip" "dist/${NAME}.bin" "dist/md5sum.txt"
+          echo "name=${NAME}" >> "$GITHUB_OUTPUT"
+          cat dist/md5sum.txt
+
+      - name: Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          files: ${{ steps.pkg.outputs.name }}.zip
+          body_path: ${{ steps.pkg.outputs.name }}.md
+          fail_on_unmatched_files: true
+          generate_release_notes: true

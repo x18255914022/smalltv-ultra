@@ -22,7 +22,20 @@ cd firmware
 pio run -e ultra          # -> .pio/build/ultra/firmware.bin
 ```
 
-Текущий результат: **393 632 Б**, magic `0xE9`. Лимит сток-OTA — 1 011 696 Б, запас ~600 КБ.
+Текущий результат: **393 455 Б**, magic `0xE9`. Лимит сток-OTA — 1 011 696 Б, запас ~600 КБ.
+
+## CI: образ по тегу
+
+`.github/workflows/release-firmware.yml` собирает релизный `.bin` и публикует его в GitHub release (zip + `md5sum.txt`). Запуск — push тега `v*`, либо вручную через workflow_dispatch.
+
+Версия прошивается в устройство из имени тега: `FW_VERSION` подставляется в `platformio.ini` и `base_config.h`, поэтому `/v.json` на устройстве покажет ровно тот тег, с которого собрана картинка. Локальная сборка без подстановки даёт `Base-dev` — так видно, что образ не из CI.
+
+Релиз не выйдет, если:
+
+- размер больше 1 011 696 Б (сток такой образ не примет);
+- первый байт не `0xE9` (значит это не app-image ESP8266).
+
+Нужны права `contents: write` — уже в файле; для приватного репо проверить Settings → Actions → General → Workflow permissions: Read and write.
 
 ## Загрузка
 

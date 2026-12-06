@@ -149,7 +149,7 @@ void httpBegin(ESP8266WebServer &srv) {
     authInit();
 
     srv.on("/v.json", HTTP_GET, [](){
-        json("{\"m\":\"" + String(FW_MODEL) + "\",\"v\":\"" + String(FW_VERSION) + "\"}");
+        json("{\"m\":\"" + String(FW_MODEL) + "\",\"v\":\"" + FW_VERSION + "\"}");
     });
     srv.on("/app.json",   HTTP_GET, [](){ if (authorize()) json("{\"theme\":1}"); });
     srv.on("/space.json", HTTP_GET, [](){ if (authorize()) json("{\"total\":" + String(fsTotal()) + ",\"free\":" + String(fsFree()) + "}"); });

@@ -8,7 +8,10 @@ static constexpr int      PIN_BACKLIGHT = 5;    // active-LOW
 static constexpr uint32_t SPI_HZ = 40000000;
 
 // ---- Identity: must match what clients expect, see docs/research/* ----
-static constexpr const char *FW_VERSION = "Base-0.1.0";
+// Set by the release workflow from the git tag; keep this default for local builds.
+#ifndef FW_VERSION
+#define FW_VERSION "Base-dev"
+#endif
 static constexpr const char *FW_MODEL   = "SmallTV-Ultra";
 static constexpr const char *AP_SSID    = "GIFTV";        // same as stock: setup + rescue path
 static constexpr const char *FS_ROOT    = "/www";          // static UI lives in LittleFS
