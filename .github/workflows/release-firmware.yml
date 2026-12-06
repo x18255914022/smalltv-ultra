@@ -80,14 +80,17 @@ jobs:
             echo "Image size ${SIZE} bytes, stock OTA ceiling 1011696."
           } > "${NAME}.md"
           zip -j "${NAME}.zip" "dist/${NAME}.bin" "dist/md5sum.txt"
-          echo "name=${NAME}" >> "$GITHUB_OUTPUT"
+          # Paths below are relative to the repository root: softprops/action-gh-release
+          # resolves them from there and ignores this job's working-directory.
+          echo "zip=${PWD}/${NAME}.zip" >> "$GITHUB_OUTPUT"
+          echo "body=${PWD}/${NAME}.md" >> "$GITHUB_OUTPUT"
           cat dist/md5sum.txt
 
       - name: Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
-          files: ${{ steps.pkg.outputs.name }}.zip
-          body_path: ${{ steps.pkg.outputs.name }}.md
+          files: ${{ steps.pkg.outputs.zip }}
+          body_path: ${{ steps.pkg.outputs.body }}
           fail_on_unmatched_files: true
           generate_release_notes: true
